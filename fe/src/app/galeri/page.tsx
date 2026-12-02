@@ -11,7 +11,7 @@ import { getStrapiMedia } from "@/utils/media";
 
 export default function GaleriPage() {
   const [categories, setCategories] = useState<KategoriGaleri[]>([]);
-  const [activeCategory, setActiveCategory] = useState("Semua Kategori");
+  const [activeCategory, setActiveCategory] = useState(""); // slug kategori, "" = semua
   const [galeriData, setGaleriData] = useState<GaleriItem[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -30,17 +30,27 @@ export default function GaleriPage() {
 
   // Fetch galeri berdasarkan kategori & page
   useEffect(() => {
-    const kategoriSlug = activeCategory !== "Semua Kategori" ? categories.find((c) => c.kategori === activeCategory)?.slug : undefined;
+    // Abaikan response lama jika tab/page sudah berganti sebelum request selesai
+    let cancelled = false;
 
-    setLoading(true); // <-- mulai loading
-    fetchGaleri(currentPage, itemsPerPage, kategoriSlug)
+    setLoading(true);
+    fetchGaleri(currentPage, itemsPerPage, activeCategory || undefined)
       .then((res) => {
+        if (cancelled) return;
         setGaleriData(res.data);
-        setTotalPages(res.pageCount);
+        setTotalPages(Math.max(res.pageCount, 1));
       })
-      .catch((err) => console.error(err))
-      .finally(() => setLoading(false)); // <-- selesai loading
-  }, [activeCategory, currentPage, categories]);
+      .catch((err) => {
+        if (!cancelled) console.error(err);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCategory, currentPage]);
 
   const openModal = (item: GaleriItem) => {
     setSelectedGallery(item);
@@ -72,11 +82,11 @@ export default function GaleriPage() {
             <button
               key={cat.id}
               onClick={() => {
-                setActiveCategory(cat.kategori);
+                setActiveCategory(cat.slug);
                 setCurrentPage(1);
               }}
               className={`px-4 py-2 rounded-full border border-black transition text-base tracking-[-0.01em] text-black cursor-pointer ${
-                activeCategory === cat.kategori ? "opacity-100 font-bold" : "opacity-40 hover:opacity-70 font-medium"
+                activeCategory === cat.slug ? "opacity-100 font-bold" : "opacity-40 hover:opacity-70 font-medium"
               }`}
             >
               {cat.kategori}
@@ -87,18 +97,18 @@ export default function GaleriPage() {
         {/* Card List */}
         {/* Card List */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-10 space-y-8">
-          <AnimatePresence mode="wait">
+          <AnimatePresence mode="popLayout">
             {loading
               ? // Skeleton sesuai ukuran card asli
                 Array.from({ length: itemsPerPage }).map((_, idx) => (
-                  <motion.div key={idx} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} className="space-y-4">
+                  <motion.div key={`skeleton-${idx}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} className="space-y-4">
                     <div className="w-full h-[349px] rounded-[20px] bg-gray-200 animate-pulse" />
                     <div className="h-6 w-3/4 bg-gray-200 rounded animate-pulse" />
                     <div className="h-4 w-1/2 bg-gray-200 rounded animate-pulse" />
                   </motion.div>
                 ))
               : galeriData.map((item) => (
-                  <motion.div key={item.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }} className="space-y-2 cursor-pointer" onClick={() => openModal(item)}>
+                  <motion.div key={`galeri-${item.documentId}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }} className="space-y-2 cursor-pointer" onClick={() => openModal(item)}>
                     <div className="relative w-full h-[349px] rounded-[20px] overflow-hidden">{item.featuredImage && <Image src={getStrapiMedia(item.featuredImage.url)} alt={item.title} fill className="object-cover" />}</div>
                     <h3 className="font-bold text-[20px] tracking-[-0.01em] leading-[100%] text-black mt-4">{item.title}</h3>
                     <p className="text-sm text-black opacity-[0.4] font-medium leading-[100%] mt-4">
